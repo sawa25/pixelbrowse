@@ -1,0 +1,7 @@
+#!/bin/bash
+# Глобальный шорткат: запустить Google Chrome с CDP на порту 9223
+# (отдельный профиль ~/.config/pixelrag-chrome-cdp; основной Chrome не затрагивается).
+# Идемпотентно: если CDP уже отвечает на 9223 — печатает [OK] и выходит.
+# Работает и через симлинк из ~/.local/bin (путь к инструменту берётся по реальному файлу).
+ROOT="$(dirname "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")")"
+exec bash "$ROOT/start-chrome-cdp.sh" "$@"

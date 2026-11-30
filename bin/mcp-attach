@@ -1,0 +1,63 @@
+#!/bin/bash
+# MCP-обёртка: подключает playwright-mcp / chrome-devtools-mcp к УЖЕ запущенному отладочному
+# браузеру (Chrome:9223 или Яндекс:9222) и, если порт не отвечает, сама поднимает браузер
+# штатным лаунчером инструмента — чтобы агент работал и без ручного запуска.
+#
+# Режим определяется ИМЕНЕМ вызова (симлинки в ~/.local/bin создаёт install.sh):
+#   mcp-playwright-attach          playwright-mcp        → Chrome  :9223   (исторические имена,
+#   mcp-devtools-attach            chrome-devtools-mcp   → Chrome  :9223    на них ссылается ~/.cursor/mcp.json)
+#   mcp-playwright-attach-yandex   playwright-mcp        → Яндекс  :9222
+#   mcp-devtools-attach-yandex     chrome-devtools-mcp   → Яндекс  :9222
+#
+# Переопределения через env:
+#   PIXELBROWSE_BROWSER=chrome|yandex   — выбрать браузер независимо от имени вызова
+#   PIXELBROWSE_AUTOSTART=0             — не поднимать браузер автоматически (только подключаться)
+#
+# ВАЖНО: stdout — это канал MCP-протокола. Всё, что печатает лаунчер, уходит в stderr (>&2).
+#
+# ОТКАТ (для Chrome): вернуть ~/.cursor/mcp.json из ~/.cursor/mcp.json.bak-2026-11-19.
+set -euo pipefail
+
+SELF="${BASH_SOURCE[0]}"
+NAME="$(basename "$SELF")"                            # имя СИМЛИНКА (не реального файла)
+ROOT="$(dirname "$(dirname "$(readlink -f "$SELF")")")"
+
+NODE_DIR="${NODE_DIR:-/home/sawa/.nvm/versions/node/v20.19.5}"
+
+case "$NAME" in
+    mcp-playwright-attach*) KIND=playwright ;;
+    mcp-devtools-attach*)   KIND=devtools ;;
+    *) echo "mcp-attach: вызван под именем '$NAME'; ожидается mcp-{playwright,devtools}-attach[-yandex] (см. install.sh)" >&2
+       exit 2 ;;
+esac
+
+BROWSER="${PIXELBROWSE_BROWSER:-}"
+if [ -z "$BROWSER" ]; then
+    case "$NAME" in *-yandex) BROWSER=yandex ;; *) BROWSER=chrome ;; esac
+fi
+case "$BROWSER" in
+    chrome) CDP_PORT=9223; LAUNCHER="$ROOT/start-chrome-cdp.sh" ;;
+    yandex) CDP_PORT=9222; LAUNCHER="$ROOT/start-yandex-cdp.sh" ;;
+    *) echo "mcp-attach: PIXELBROWSE_BROWSER='$BROWSER' — допустимо chrome|yandex" >&2; exit 2 ;;
+esac
+
+cdp_alive() { curl -s --connect-timeout 2 "http://localhost:$CDP_PORT/json/version" >/dev/null 2>&1; }
+
+if [ "${PIXELBROWSE_AUTOSTART:-1}" != "0" ] && ! cdp_alive; then
+    echo "mcp-attach[$KIND/$BROWSER]: CDP:$CDP_PORT не отвечает, запускаю $LAUNCHER" >&2
+    bash "$LAUNCHER" >&2 || true
+    # лаунчер сам ждёт до 30с; короткий доп. поллинг на случай гонки
+    for _ in $(seq 1 20); do
+        cdp_alive && break
+        sleep 1
+    done
+fi
+
+case "$KIND" in
+    playwright)
+        exec "$NODE_DIR/bin/node" "$NODE_DIR/lib/node_modules/@playwright/mcp/cli.js" \
+            --cdp-endpoint "http://localhost:$CDP_PORT" "$@" ;;
+    devtools)
+        exec "$NODE_DIR/bin/node" "$NODE_DIR/lib/node_modules/chrome-devtools-mcp/build/src/bin/chrome-devtools-mcp.js" \
+            --browserUrl "http://127.0.0.1:$CDP_PORT" "$@" ;;
+esac
