@@ -30,6 +30,13 @@ echo ""
 # --- 1. Check if CDP is already responding on this port ---
 if curl -s --connect-timeout 2 "http://localhost:$PORT/json/version" > /dev/null 2>&1; then
     echo "[OK] CDP already active on port $PORT"
+    # Страховка: CDP жив, а page-вкладок нет (окно закрыто в фоне) → вернуть окно.
+    if ! curl -s --connect-timeout 1 "http://localhost:$PORT/json/list" | grep -q '"type":[[:space:]]*"page"'; then
+        echo "    -> page-вкладок нет: открываю вкладку/окно (PUT /json/new)"
+        curl -s -X PUT "http://localhost:$PORT/json/new" > /dev/null 2>&1 \
+            || curl -s "http://localhost:$PORT/json/new" > /dev/null 2>&1 || true
+        sleep 2
+    fi
     curl -s "http://localhost:$PORT/json/version" | python3 -m json.tool 2>/dev/null || true
     exit 0
 fi

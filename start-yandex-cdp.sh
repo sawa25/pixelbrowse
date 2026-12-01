@@ -53,9 +53,30 @@ if ! flock -w 60 9; then
     exit 1
 fi
 
-# --- 1. CDP уже отвечает → идемпотентный выход ---
+# --- 0. Гарантия видимого окна (нужна и идемпотентной ветке, и свежему запуску) ---
+# Яндекс после холодного старта может самоперезапуститься в фон (в cmdline появляется
+# --no-startup-window, добавленный самим Яндексом): CDP отвечает, а окон и page-вкладок
+# нет (/json/list пуст). PUT /json/new открывает вкладку вместе с окном (Chromium >= 131
+# принимает только PUT; старым сборкам подстрахуем GET-вариантом).
+ensure_window_tab() {
+    local tries="${1:-1}"
+    for _ in $(seq 1 "$tries"); do
+        if curl -s --connect-timeout 1 "http://localhost:$PORT/json/list" \
+            | grep -q '"type":[[:space:]]*"page"'; then
+            return 0
+        fi
+        echo "    -> page-вкладок нет: открываю вкладку/окно (PUT /json/new)"
+        curl -s -X PUT "http://localhost:$PORT/json/new" > /dev/null 2>&1 \
+            || curl -s "http://localhost:$PORT/json/new" > /dev/null 2>&1 || true
+        sleep 2
+    done
+    return 0
+}
+
+# --- 1. CDP уже отвечает → идемпотентный выход; заодно чиним пропавшее окно ---
 if curl -s --connect-timeout 2 "http://localhost:$PORT/json/version" > /dev/null 2>&1; then
     echo "[OK] CDP already active on port $PORT"
+    ensure_window_tab 3
     curl -s "http://localhost:$PORT/json/version" | python3 -m json.tool 2>/dev/null || true
     exit 0
 fi
@@ -115,6 +136,9 @@ for i in $(seq 1 30); do
         echo "Port mapping (canonical):"
         echo "  - Yandex Browser: http://localhost:9222"
         echo "  - Google Chrome: http://localhost:9223"
+        # Наблюдатель (~90с): если Яндекс самоперезапустится в фон (--no-startup-window)
+        # и закроет окно через ~30с после старта — тихо вернуть вкладку/окно.
+        ( for _ in $(seq 1 18); do sleep 5; ensure_window_tab 1; done ) & disown 2>/dev/null || true
         exit 0
     fi
     printf "."
