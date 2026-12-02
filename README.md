@@ -35,7 +35,43 @@ curl -s http://localhost:9222/json/version    # проверка Яндекса
 | `mt_navigate.py` | click / click-text / eval / scroll / info на открытой вкладке |
 | `cdp-set-input-file.py` | подставить локальный файл в `<input type=file>` (без лимита 50 МБ) |
 | `cdp_spa.py` | CDP-обёртка для SPA (trusted-клики/ввод, poll, API из контекста страницы); браузер — env `PIXELBROWSE_BROWSER=chrome\|yandex` |
+| `pixelbrowse_eyes.py`, `bin/pixelbrowse-eyes` | **необязательный** слой «глаза» (Jev): рейтинг кандидатов по цели, поиск элемента по описанию, проверка результата; кадры маскируются по DOM (см. ниже) |
+| `tests/` | `pytest tests` — слой «глаза» на подделках; `PIXELBROWSE_LIVE=1 pytest tests/test_eyes_live.py` — живой прогон на синтетической странице в Chrome:9223 |
+| `browser_cases/` | доменные кейсы (по протоколу брифа §7): `mytracker_cabinet.md` |
 | `doc/browser_control_brief.md` | основная инструкция для агента |
+
+## Необязательный слой «глаза» (Jev)
+
+Когда DOM не подсказывает, что нажать (меню без доступных подписей, иконки, «та ли страница
+открылась»), `pixelbrowse-eyes` просит у Jev (TypeSafe System One) **суждение** по кадру; действие
+всегда делает DOM (координаты из `getBoundingClientRect`, hit-test перед кликом, проверка эффекта).
+
+```bash
+pixelbrowse-eyes status                                              # ключ Jev, маска, доступность
+pixelbrowse-eyes --browser yandex --tab tracker.my.com frame         # что именно уйдёт в Jev (кадр с маской)
+pixelbrowse-eyes --browser yandex --tab tracker.my.com click "open the devices report" --dry-run
+pixelbrowse-eyes --browser yandex --tab tracker.my.com ground "the Export button" --no-click
+```
+
+- **Затвор по ключу.** Слой работает только при валидном ключе (проверка минимальным запросом,
+  кэш 6 ч): нет ключа / 401 / сервер недоступен ⇒ «глаза выключены», код 3. Остальной pixelbrowse
+  от Jev не зависит.
+- **Маска кадров — по умолчанию ВКЛЮЧЕНА при валидном ключе** (`--mask auto|on|off`, env
+  `PIXELBROWSE_MASK`). В Jev уходит копия скриншота, где по DOM закрашены: пароли и поля
+  email/tel/карт/OTP; любой текст, похожий на email, телефон, карту, длинное число или токен;
+  кросс-доменные iframe; `[data-pixelbrowse-mask]`, `.pixelbrowse-mask` и селекторы из
+  `PIXELBROWSE_MASK_SELECTORS` (через запятую). Подписи, идущие в вопросы, чистятся теми же
+  шаблонами. Маску построить не удалось ⇒ кадр не отправляется. Ограничения: закрытые shadow root
+  и текст внутри canvas маской не покрываются — такие страницы запускать с `--scope` и
+  `[data-pixelbrowse-mask]`/`PIXELBROWSE_MASK_SELECTORS` на нужных блоках.
+- **Затворы действий:** порог уверенности (0.45) и отрыв от второго кандидата (0.08); подписи
+  «удалить/выйти/оплатить/…» не кликаются без `--allow-destructive`; `--dry-run`; бюджет запросов
+  (`--max-calls`, `PIXELBROWSE_EYES_MAX_CALLS`, по умолчанию 60).
+- **Журнал:** `/tmp/pixelbrowse_eyes/<время>/events.jsonl` + замаскированные кадры (ровно то, что
+  ушло в Jev). Ключа и query-части URL в журнале нет.
+- **Ключ и прокси** — в `~/.config/jev/.env` (права 600; `TYPESAFE_API_KEY`, при необходимости
+  `TYPESAFE_PROXY`), либо в окружении. Клиент Jev — общий пакет
+  [`/home/sawa/GitHub/tools/jev-core`](../jev-core/README.md) (его же использует агент Мозаики).
 
 ## Cursor MCP
 
@@ -46,7 +82,8 @@ curl -s http://localhost:9222/json/version    # проверка Яндекса
 
 ## Зависимости
 
-`python3` с `websockets` (CDP-скрипты) и `websocket-client` (`cdp_spa.py`); `curl`, `flock`;
+`python3` с `websockets` (CDP-скрипты) и `websocket-client` (`cdp_spa.py`); для слоя «глаза» —
+`pillow`, `requests` и пакет `jev-core` (`bash ../jev-core/install.sh`); `curl`, `flock`;
 Node из nvm для MCP-обёрток (путь — переменная `NODE_DIR` в `bin/mcp-attach`);
 Google Chrome (`/usr/bin/google-chrome-stable`) и Яндекс Браузер из `.deb` (`/opt/yandex/browser/`).
 

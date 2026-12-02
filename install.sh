@@ -18,6 +18,7 @@ LINKS=(
     "mcp-devtools-attach:mcp-attach"
     "mcp-playwright-attach-yandex:mcp-attach"
     "mcp-devtools-attach-yandex:mcp-attach"
+    "pixelbrowse-eyes:pixelbrowse-eyes"
 )
 
 chmod +x "$ROOT"/bin/* "$ROOT"/start-*-cdp.sh "$ROOT"/*.py

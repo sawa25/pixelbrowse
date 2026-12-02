@@ -31,6 +31,7 @@
 | **MCP chrome-devtools** | нужны тела сетевых ответов, перф-трейсы, консоль, несколько страниц; подключается к тому же Chrome (`--browser-url`) | `take_snapshot / click / fill / new_page / list_network_requests / list_console_messages / performance_*` |
 | **Shell / CDP** (pixelbrowse) | существующий Chrome с логинами/вкладками; trusted-ввод; файлы >50 МБ; фоновые вкладки | `cdp_spa.py` (Conn: eval/nav/shot/mouse_click/type_text/click_text/poll/pick/commit_blur/api), `mt_navigate.py`, `cdp-set-input-file.py`, `cdp-screenshot-tab.py` |
 | **pixelbrowse / pixelshot** | визуальное чтение страницы (скрин → тайлы → Read) для себя и отчёта | `pixelshot <url> --output /tmp/pb --tile-height 1568 --wait-network-idle` |
+| **pixelbrowse-eyes** (необязательно) | DOM не говорит, какой пункт/элемент нужен (меню без подсказок, иконки, «та ли страница»): суждение Jev по кадру, действие — всё равно DOM. Кадры маскируются по DOM; без ключа Jev слой выключен | `pixelbrowse-eyes status / frame / state / rank / click / ground` (§3.J, R8) |
 
 ### 1.2 Правила выбора точки входа
 
@@ -278,6 +279,19 @@ export PIXELBROWSE_ROOT=${PIXELBROWSE_ROOT:-/home/sawa/GitHub/tools/pixelbrowse}
 | I11 | Шапка таблицы повторяется в данных N раз | Автор копировал блоки целиком | При подсчёте «уникальных строк» исключать строку-заголовок из сравнения или считать отдельно |
 
 
+### J. «Глаза» (Jev через `pixelbrowse-eyes`; найдены 02.12.2026)
+
+| # | Симптом | Причина | Лечение |
+|---|---|---|---|
+| J1 | Box вернул рамку, а объекта на экране нет | Box ВСЕГДА возвращает рамку | Парный Noul «объект виден?» ≥0.5 — иначе отказ (`ground`) |
+| J2 | Клик по центру рамки Jev мажет на 10–40 px | Box нормализован 0..1 и неточен; в пиксели его надо умножать на размер кадра | Рамку использовать только как точку для `elementFromPoint`; кликать центр ближайшего интерактивного DOM-элемента, нет такого — отказ |
+| J3 | Jev «одобряет» неверный пункт | Оценки Noul не калиброваны, важно сравнение внутри пачки | Ранжировать все кандидаты одним запросом; клик только при `score ≥ 0.45` И отрыве от второго `≥ 0.08`, иначе отказ |
+| J4 | Секреты ушли в сторонний сервис | Скриншот содержит пароли, email, SDK-ключи, а подписи кнопок — адреса/телефоны | Маска по DOM на копии кадра, по умолчанию ВКЛ при валидном ключе (`--mask off` — осознанно); подписи чистятся теми же шаблонами; маска не построена — кадр не отправляется |
+| J5 | `captureScreenshot` висит до таймаута | Вкладка в фоне, композитор заморожен (A2) | `pixelbrowse-eyes` по умолчанию делает `bringToFront`; `--no-front` — только если вкладка точно активна |
+| J6 | Клик ушёл в рекламу/оверлей | Между рангом и кликом элемент перекрыт | Перед кликом `elementFromPoint` на свежем rect; не сам элемент и не потомок — отказ |
+| J7 | Скрипт «работает», а зрения нет | Тихий fallback: ключ отозван (401), нет сети/прокси | Затвор `key_status`: любой не-`valid` = слой выключен, код выхода 3; без fallback на клики вслепую |
+| J8 | Jev путает одинаковые подписи (меню и «хлебные крошки») | В вопросе только текст подписи | В вопрос добавляется положение на экране 3×3 («top left»); этого достаточно для отличия |
+
 ---
 
 ## 4. Рецепты (композитные)
@@ -324,6 +338,18 @@ performance.getEntriesByType('resource').filter(r=>r.name.includes('/api/')).sli
 MCP-инструмент недоступен/не видит вкладку → CDP-обёртка (`cdp_spa.py`) → сырой CDP
 (`curl /json` + websocket c `suppress_origin`) → сообщить пользователю блокер, не импровизировать
 больше 4 попыток без новой гипотезы.
+
+### R8. Навигация по цели через «глаза»
+```bash
+pixelbrowse-eyes status                                   # ключ валиден? маска включена? (иначе код 3)
+pixelbrowse-eyes --browser yandex --tab tracker.my.com frame        # посмотреть, что уйдёт в Jev (маска)
+pixelbrowse-eyes --browser yandex --tab tracker.my.com click "open the devices report" --dry-run
+# рейтинг без клика (--scope "<CSS>" сужает область); затем без --dry-run и с --verify "Is the devices report open?"
+```
+Порядок: `rank/click --dry-run` → смотреть `top` и `margin` → `click --verify`. Отказ (код 2) — это
+не ошибка, а сигнал: уточнить цель/`--scope` или взять элемент через DOM. После клика результат
+всё равно проверять по DOM/API (§2.2). Кадры и журнал — `/tmp/pixelbrowse_eyes/<время>/` (кадры
+замаскированные: это ровно то, что ушло в Jev). Доменный пример — `browser_cases/mytracker_cabinet.md`.
 
 ---
 
@@ -383,6 +409,8 @@ MCP-инструмент недоступен/не видит вкладку →
 | Грабли прогонов CDP (холодная вкладка, media, 422/0) | там же §6, §7 |
 | Частные инструкции проектов (опираются на этот бриф) | vca-platform: `/home/sawa/GitHub/vca-platform/doc/instr/refac_FULL_TEST2.md` (UI-прогон VCA); oura: `/home/sawa/GitHub/oura/doc/instr/oura-browser.md` |
 | Доменный кейс (Яга): deep-link, токен, дата-пикер, rich-text | `/home/sawa/GitHub/vca-platform/doc/instr/cdp_spa_case_yaga.md` |
+| «Глаза» (Jev): код, затворы, маска | `$PIXELBROWSE_ROOT/pixelbrowse_eyes.py`; общий клиент — `/home/sawa/GitHub/tools/jev-core` |
+| Доменный кейс «глаз»: кабинет MyTracker (меню, фильтры дат, медленные отчёты) | `$PIXELBROWSE_ROOT/browser_cases/mytracker_cabinet.md` |
 | Обёртка Conn (pick/commit_blur/api/poll) | `$PIXELBROWSE_ROOT/cdp_spa.py` |
 | Визуальное чтение страниц | скилл pixelbrowse (pixelshot, тайлы, crop) |
 | MCP-сценарии L3 (паттерны playwright) | `/home/sawa/GitHub/vca-platform/doc/instr/mcp_scenarios/` |
