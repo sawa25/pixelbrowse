@@ -199,6 +199,9 @@ export PIXELBROWSE_ROOT=${PIXELBROWSE_ROOT:-/home/sawa/GitHub/tools/pixelbrowse}
 | B5 | Вместо «Выбрать» — «Убрать/Назначить меня» | Hover/focus подменяет кнопки быстрых действий | Сначала кликнуть подмену (сбросит поле), подождать ~1.5 с, появится «Выбрать»; строку искать по тексту предка, не по индексам (§13.4) |
 | B6 | Клик по названию-ссылке в строке таблицы не ведёт | Обработчик на строке/коде, не на тексте | Кликать по строке/коду (кейс §4) |
 | B7 | MCP-клик мажет / ref не найден | Ref протух после rerender | Новый snapshot перед действием; для кастомных поповеров — родительский `.click()` у элемента с `data-testid` (§13.11) |
+| B8 | Скрипт «кликнул чекбокс», а попал в пункт открытого меню — **деструктивный** («Удалить выбранное») | Меню `position:fixed` имеет `offsetParent==null`, проверка «меню открыто» через `offsetParent` врёт; закрытие Escape не гарантировано | Перед КАЖДЫМ кликом по координатам — hit-test: `document.elementFromPoint(x,y)` должен быть целью/её потомком/предком, иначе отказ; открытость меню — по `getComputedStyle().display` и rect, не `offsetParent` (vca: `/tmp`-хелпер `click(guard=True)`, отчёт ui_test_amd_prod_20261203) |
+| B9 | Страница и все CDP-вызовы висят (`WebSocketTimeout`) после клика | Нативный `confirm()/alert()` блокирует поток страницы | chrome-devtools MCP `handle_dialog` (**dismiss**, не accept, если не знаете, что подтверждаете); на деструктивных стендах заранее `window.confirm=m=>{log(m);return false}` и открывать `true` только после проверки выбора |
+| B10 | Клик «по тексту» попал в хлебные крошки/тулбар вместо строки таблицы | Текст названия встречается в нескольких местах (J8 для «глаз», тут — DOM) | Искать `tr`/контейнер по тексту, затем дочерний `input`/кнопку внутри него; текстовый поиск без контейнера — только для уникальных подписей |
 
 ### C. Ввод текста и клавиши
 
@@ -241,6 +244,7 @@ export PIXELBROWSE_ROOT=${PIXELBROWSE_ROOT:-/home/sawa/GitHub/tools/pixelbrowse}
 | F3 | Пропали сессии/вкладки | Браузер перезапущен «на всякий случай» | Не перезапускать никогда; лечить точечно (§7) |
 | F4 | Вкладка есть, но недоступна через MCP | Она в другом браузере/окне, чем MCP-инстанс | `curl :9223/json` — все вкладки; работать через тот слой, где вкладка реально живёт |
 | F5 | CDP отвечает (`/json/version` OK, `[OK] CDP already active`), а окна нет; в `hyprctl clients` нет `yandex-cdp`; `curl :9222/json` пуст | Яндекс самоперезапустился в фон: в `/proc/<pid>/cmdline` его главного процесса — добавленный им самим `--no-startup-window` (~30 с после холодного старта); CDP жив, page-вкладок ноль | Не убивать (потеряются логины). Вернуть окно: `curl -X PUT http://localhost:9222/json/new` (Chromium ≥131 — только PUT; старым — GET). Теперь это делает и `yandex9222` автоматически |
+| F6 | Вкладка из `PUT /json/new` — окошко 178×880, viewport 500 px, SPA в mobile-раскладке | Hyprland кладёт новое окно тайлом рядом с остальными | `hyprctl dispatch togglefloating address:<a>` → `resizewindowpixel exact 1700 1000,address:<a>` → `movewindowpixel exact X Y,address:<a>`; потом проверить `innerWidth`. Лучше работать в существующей вкладке |
 
 ### G. Файлы, данные, идентификаторы
 
@@ -258,6 +262,7 @@ export PIXELBROWSE_ROOT=${PIXELBROWSE_ROOT:-/home/sawa/GitHub/tools/pixelbrowse}
 |---|---|---|---|
 | H1 | Окно Chrome офскрин, всё «замерло» | Окно на координатах несуществующего монитора | `hyprctl clients -j` → `movewindowpixel exact X Y,address:<addr>`; перед каждым действием activate+focus (§13.19) |
 | H2 | CDP-порт не на localhost | Удалённый стенд за SSH | Туннель + `MT_CDP_URL` в `pixelbrowse_browsers.py` (§12) |
+| H3 | После клика по «Загрузить…» поверх всего висит нативное окно «Open File» (`xdg-desktop-portal-gtk`), CDP-скрины его не показывают | Клик по кнопке с `input[type=file]` открывает системный выбор файла | Файлы подавать через `DOM.setFileInputFiles`/`cdp-set-input-file.py`, кнопку не кликать; если окно открылось — `hyprctl clients -j` → `hyprctl dispatch closewindow address:<a>` |
 
 ### I. Canvas-гриды (Google Sheets и подобные; найдены 19.11.2026)
 
@@ -291,6 +296,7 @@ export PIXELBROWSE_ROOT=${PIXELBROWSE_ROOT:-/home/sawa/GitHub/tools/pixelbrowse}
 | J6 | Клик ушёл в рекламу/оверлей | Между рангом и кликом элемент перекрыт | Перед кликом `elementFromPoint` на свежем rect; не сам элемент и не потомок — отказ |
 | J7 | Скрипт «работает», а зрения нет | Тихий fallback: ключ отозван (401), нет сети/прокси | Затвор `key_status`: любой не-`valid` = слой выключен, код выхода 3; без fallback на клики вслепую |
 | J8 | Jev путает одинаковые подписи (меню и «хлебные крошки») | В вопросе только текст подписи | В вопрос добавляется положение на экране 3×3 («top left»); этого достаточно для отличия |
+| J9 | `pixelbrowse-eyes ground "<цель>"` внезапно **кликнул** (открыл файловый диалог/модалку) | `ground` по умолчанию кликает при `exists ≥ 0.5`; `--no-click` — явный опт-аут | Для разведки — `ground --no-click` или `rank/click --dry-run`; `state` — вопросы без действий (калибровка хорошая: да 0.99 / нет 0.01–0.04). Оценки `rank` плавают на ±0.06 между прогонами — смотреть отрыв от второго, не абсолют |
 
 ---
 
@@ -350,6 +356,17 @@ pixelbrowse-eyes --browser yandex --tab tracker.my.com click "open the devices r
 не ошибка, а сигнал: уточнить цель/`--scope` или взять элемент через DOM. После клика результат
 всё равно проверять по DOM/API (§2.2). Кадры и журнал — `/tmp/pixelbrowse_eyes/<время>/` (кадры
 замаскированные: это ровно то, что ушло в Jev). Доменный пример — `browser_cases/mytracker_cabinet.md`.
+
+### R9. Проверка скачивания/экспорта без записи на диск
+Экспорт (XLSX/PDF/CSV) во фронте почти всегда идёт через Blob + `<a download>`:
+```javascript
+window.__dl=[]; const oc=HTMLAnchorElement.prototype.click;
+HTMLAnchorElement.prototype.click=function(){ if(this.download||/^blob:/.test(this.href)){window.__dl.push({name:this.download});return} return oc.apply(this,arguments)};
+const ocu=URL.createObjectURL; URL.createObjectURL=function(b){window.__dl.push({size:b.size,type:b.type});return ocu.call(URL,b)};
+```
+Клик «Экспорт» → читать `window.__dl` (имя, размер, MIME), файл в `~/Downloads` не появляется
+(`Browser.setDownloadBehavior` не трогаем — он глобален для профиля). Хук живёт до перезагрузки страницы.
+Пары `window.open`/`confirm` — так же: подмена + журнал (B9).
 
 ---
 
