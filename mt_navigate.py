@@ -167,7 +167,12 @@ async def run(action, args, cdp_base, tab_pattern=TAB_PATTERN, out_dir=OUT_DIR):
 
         elif action == "eval":
             expr = args[0]
-            r = await send("Runtime.evaluate", {"expression": expr, "returnByValue": True})
+            # awaitPromise: `fetch(...).then(r => r.json())` и async-IIFE возвращают значение, а не `{}`
+            # (прогон uitest1, 03.12.2026: без этого fetch в eval молча давал пустой объект)
+            r = await send(
+                "Runtime.evaluate",
+                {"expression": expr, "returnByValue": True, "awaitPromise": True},
+            )
             print(json.dumps(r.get("result", {}), ensure_ascii=False, indent=2))
 
         elif action == "scroll":
