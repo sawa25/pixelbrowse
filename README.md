@@ -34,6 +34,8 @@ curl -s http://localhost:9222/json/version    # проверка Яндекса
 | `cdp-screenshot-tab.py` | тихий скриншот уже открытой вкладки (тайлами) |
 | `mt_navigate.py` | click / click-text / eval / scroll / info на открытой вкладке |
 | `cdp-set-input-file.py` | подставить локальный файл в `<input type=file>` (без лимита 50 МБ) |
+| `dialog_guard.py` | фоновый страж нативных `alert/confirm/prompt` вкладки (страница не зависает; `--prompt-text`, журнал) — бриф B9 |
+| `cdp_events.py` | фоновый сборщик консоли (error/warn/исключения/Log) и сети (≥400, обрывы) вкладки в JSONL — замена MCP chrome-devtools |
 | `cdp_spa.py` | CDP-обёртка для SPA (trusted-клики/ввод, poll, API из контекста страницы); браузер — env `PIXELBROWSE_BROWSER=chrome\|yandex` |
 | `pixelbrowse_eyes.py`, `bin/pixelbrowse-eyes` | **необязательный** слой «глаза» (Jev): рейтинг кандидатов по цели, поиск элемента по описанию, проверка результата; кадры маскируются по DOM (см. ниже) |
 | `tests/` | `pytest tests` — слой «глаза» на подделках; `PIXELBROWSE_LIVE=1 pytest tests/test_eyes_live.py` — живой прогон на синтетической странице в Chrome:9223 |
