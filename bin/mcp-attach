@@ -4,13 +4,15 @@
 # штатным лаунчером инструмента — чтобы агент работал и без ручного запуска.
 #
 # Режим определяется ИМЕНЕМ вызова (симлинки в ~/.local/bin создаёт install.sh):
-#   mcp-playwright-attach          playwright-mcp        → Chrome  :9223   (исторические имена,
-#   mcp-devtools-attach            chrome-devtools-mcp   → Chrome  :9223    на них ссылается ~/.cursor/mcp.json)
-#   mcp-playwright-attach-yandex   playwright-mcp        → Яндекс  :9222
-#   mcp-devtools-attach-yandex     chrome-devtools-mcp   → Яндекс  :9222
+#   mcp-playwright-attach             playwright-mcp        → Chrome  :9223   (исторические имена,
+#   mcp-devtools-attach               chrome-devtools-mcp   → Chrome  :9223    на них ссылается ~/.cursor/mcp.json)
+#   mcp-playwright-attach-yandex      playwright-mcp        → Яндекс  :9222
+#   mcp-devtools-attach-yandex        chrome-devtools-mcp   → Яндекс  :9222
+#   mcp-playwright-attach-yandex9224  playwright-mcp        → Яндекс  :9224
+#   mcp-devtools-attach-yandex9224    chrome-devtools-mcp   → Яндекс  :9224
 #
 # Переопределения через env:
-#   PIXELBROWSE_BROWSER=chrome|yandex   — выбрать браузер независимо от имени вызова
+#   PIXELBROWSE_BROWSER=chrome|yandex|yandex9224 — выбрать браузер независимо от имени вызова
 #   PIXELBROWSE_AUTOSTART=0             — не поднимать браузер автоматически (только подключаться)
 #
 # ВАЖНО: stdout — это канал MCP-протокола. Всё, что печатает лаунчер, уходит в stderr (>&2).
@@ -27,18 +29,23 @@ NODE_DIR="${NODE_DIR:-/home/sawa/.nvm/versions/node/v20.19.5}"
 case "$NAME" in
     mcp-playwright-attach*) KIND=playwright ;;
     mcp-devtools-attach*)   KIND=devtools ;;
-    *) echo "mcp-attach: вызван под именем '$NAME'; ожидается mcp-{playwright,devtools}-attach[-yandex] (см. install.sh)" >&2
+    *) echo "mcp-attach: вызван под именем '$NAME'; ожидается mcp-{playwright,devtools}-attach[-yandex|-yandex9224] (см. install.sh)" >&2
        exit 2 ;;
 esac
 
 BROWSER="${PIXELBROWSE_BROWSER:-}"
 if [ -z "$BROWSER" ]; then
-    case "$NAME" in *-yandex) BROWSER=yandex ;; *) BROWSER=chrome ;; esac
+    case "$NAME" in
+        *-yandex9224) BROWSER=yandex9224 ;;
+        *-yandex)     BROWSER=yandex ;;
+        *)            BROWSER=chrome ;;
+    esac
 fi
 case "$BROWSER" in
-    chrome) CDP_PORT=9223; LAUNCHER="$ROOT/start-chrome-cdp.sh" ;;
-    yandex) CDP_PORT=9222; LAUNCHER="$ROOT/start-yandex-cdp.sh" ;;
-    *) echo "mcp-attach: PIXELBROWSE_BROWSER='$BROWSER' — допустимо chrome|yandex" >&2; exit 2 ;;
+    chrome)     CDP_PORT=9223; LAUNCHER="$ROOT/start-chrome-cdp.sh" ;;
+    yandex)     CDP_PORT=9222; LAUNCHER="$ROOT/start-yandex-cdp.sh" ;;
+    yandex9224) CDP_PORT=9224; LAUNCHER="$ROOT/start-yandex9224-cdp.sh" ;;
+    *) echo "mcp-attach: PIXELBROWSE_BROWSER='$BROWSER' — допустимо chrome|yandex|yandex9224" >&2; exit 2 ;;
 esac
 
 cdp_alive() { curl -s --connect-timeout 2 "http://localhost:$CDP_PORT/json/version" >/dev/null 2>&1; }

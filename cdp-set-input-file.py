@@ -12,7 +12,7 @@ Playwright MCP's `browser_file_upload` / `set_input_files` refuse with
 "Cannot transfer files larger than 50Mb to a browser not co-located with the server".
 
 Usage:
-    python3 cdp-set-input-file.py <file> [url_substring] --browser yandex|chrome [--selector #videoUpload]
+    python3 cdp-set-input-file.py <file> [url_substring] --browser yandex|yandex9224|chrome [--selector #videoUpload]
 
 Examples:
     python3 cdp-set-input-file.py /home/sawa/GitHub/vca-platform/video_for_test.mp4 127.0.0.1:8081 --browser chrome
@@ -29,7 +29,7 @@ import sys
 import urllib.request
 
 import websockets
-from pixelbrowse_browsers import cdp_url
+from pixelbrowse_browsers import CDP_URLS, cdp_url, resolve_browser
 
 
 async def _send(ws, msg_id_ref, method, params=None):
@@ -97,8 +97,9 @@ def main():
     ap.add_argument(
         "--browser",
         required=True,
-        choices=["yandex", "chrome"],
-        help="Browser to attach to (yandex=Yandex Browser, chrome=Google Chrome)",
+        type=resolve_browser,
+        choices=sorted(CDP_URLS),
+        help="Browser to attach to (yandex=:9222, yandex9224=:9224, chrome=:9223)",
     )
     ap.add_argument(
         "--selector",

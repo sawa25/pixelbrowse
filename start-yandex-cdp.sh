@@ -24,15 +24,17 @@
 #
 set -euo pipefail
 
-PORT="9222"
-PROFILE_DIR="$HOME/.config/pixelrag-yandex-cdp"
+PORT="${YANDEX_CDP_PORT:-9222}"
+PROFILE_DIR="${YANDEX_CDP_PROFILE:-$HOME/.config/pixelrag-yandex-cdp}"
 YANDEX_BIN="/opt/yandex/browser/yandex_browser"
-WM_CLASS="yandex-cdp"
-LOG="/tmp/yandex-cdp.log"
+WM_CLASS="${YANDEX_CDP_CLASS:-yandex-cdp}"
+LOG="${YANDEX_CDP_LOG:-/tmp/yandex-cdp.log}"
+BROWSER_NAME="${YANDEX_CDP_BROWSER_NAME:-yandex}"
+PROFILE_LABEL="${YANDEX_CDP_LABEL:-отдельный профиль}"
 
 echo "=== PixelRAG: Yandex Browser CDP launcher ==="
-echo "    Browser: Yandex Browser (отдельный профиль)"
-echo "    Port: $PORT (fixed for Yandex)"
+echo "    Browser: Yandex Browser ($PROFILE_LABEL)"
+echo "    Port: $PORT (browser key: $BROWSER_NAME)"
 echo "    Profile: $PROFILE_DIR"
 echo ""
 
@@ -46,7 +48,7 @@ fi
 #        обе вызывают этот скрипт. Без замка второй запуск увидел бы ещё не ответивший
 #        браузер первого и убил бы его (шаг 3). Замок держится до выхода скрипта;
 #        браузеру он НЕ передаётся (см. `9>&-` при запуске), иначе жил бы вечно. ---
-LOCK="/tmp/pixelrag-yandex-cdp.lock"
+LOCK="${YANDEX_CDP_LOCK:-/tmp/pixelrag-yandex-cdp.lock}"
 exec 9>"$LOCK"
 if ! flock -w 60 9; then
     echo "[ERROR] не удалось взять замок $LOCK за 60с (другой запуск завис?)"
@@ -130,15 +132,17 @@ for i in $(seq 1 30); do
         echo "Next steps:"
         echo "  1. Залогиньтесь на нужных ресурсах в этом окне Яндекс Браузера (профиль отдельный,"
         echo "     логины основного Яндекса сюда не переносятся)."
-        echo "  2. Агент: python3 mt_navigate.py --browser yandex --tab <substr> info"
-        echo "            python3 cdp-screenshot-tab.py <substr> --browser yandex --out /tmp/shots"
+        echo "  2. Агент: python3 mt_navigate.py --browser $BROWSER_NAME --tab <substr> info"
+        echo "            python3 cdp-screenshot-tab.py <substr> --browser $BROWSER_NAME --out /tmp/shots"
         echo ""
         echo "Port mapping (canonical):"
-        echo "  - Yandex Browser: http://localhost:9222"
-        echo "  - Google Chrome: http://localhost:9223"
+        echo "  - Yandex Browser (yandex):     http://localhost:9222"
+        echo "  - Yandex Browser (yandex9224): http://localhost:9224"
+        echo "  - Google Chrome  (chrome):     http://localhost:9223"
         # Наблюдатель (~90с): если Яндекс самоперезапустится в фон (--no-startup-window)
         # и закроет окно через ~30с после старта — тихо вернуть вкладку/окно.
-        ( for _ in $(seq 1 18); do sleep 5; ensure_window_tab 1; done ) & disown 2>/dev/null || true
+        # Важно: закрыть fd 9 (9>&-), чтобы наблюдатель не держал flock после выхода лаунчера.
+        ( for _ in $(seq 1 18); do sleep 5; ensure_window_tab 1; done ) 9>&- & disown 2>/dev/null || true
         exit 0
     fi
     printf "."

@@ -19,7 +19,7 @@ DOM-селекторы не дают ответа: «какой из пункт�
 ~/.config/jev/.env; в логи и вывод не попадает.
 
 CLI (имя браузера, не порт):
-  pixelbrowse-eyes [--browser yandex|chrome] [--tab SUBSTR] [--mask auto|on|off] <команда>
+  pixelbrowse-eyes [--browser yandex|yandex9224|chrome] [--tab SUBSTR] [--mask auto|on|off] <команда>
     status                           ключ, маска, доступность (вкладка не нужна)
     frame [--out F]                  сохранить кадр ТАК, КАК он уйдёт в Jev (без запроса к Jev)
     state "вопрос" ["вопрос" ...]    оценки 0..1 «да» по кадру (Noul)
@@ -463,7 +463,7 @@ def _json(obj: Any) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="pixelbrowse-eyes", description=__doc__.split("\n\n")[0])
-    ap.add_argument("--browser", default=os.environ.get("PIXELBROWSE_BROWSER", "chrome"), help="yandex|chrome")
+    ap.add_argument("--browser", default=os.environ.get("PIXELBROWSE_BROWSER", "chrome"), help="yandex|yandex9224|chrome")
     ap.add_argument("--tab", default="", help="подстрока URL вкладки")
     ap.add_argument("--mask", default=os.environ.get("PIXELBROWSE_MASK", "auto"), help="auto (по умолчанию)|on|off")
     ap.add_argument("--run-dir", type=Path, default=None)

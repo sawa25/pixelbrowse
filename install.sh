@@ -14,10 +14,13 @@ mkdir -p "$BIN_DIR"
 LINKS=(
     "chrome9223:chrome9223"
     "yandex9222:yandex9222"
+    "yandex9224:yandex9224"
     "mcp-playwright-attach:mcp-attach"
     "mcp-devtools-attach:mcp-attach"
     "mcp-playwright-attach-yandex:mcp-attach"
     "mcp-devtools-attach-yandex:mcp-attach"
+    "mcp-playwright-attach-yandex9224:mcp-attach"
+    "mcp-devtools-attach-yandex9224:mcp-attach"
     "pixelbrowse-eyes:pixelbrowse-eyes"
 )
 
@@ -35,4 +38,4 @@ done
 
 echo ""
 echo "PIXELBROWSE_ROOT=$ROOT"
-echo "Готово. Проверка: chrome9223 / yandex9222 (идемпотентны, повторный запуск безопасен)."
+echo "Готово. Проверка: chrome9223 / yandex9222 / yandex9224 (идемпотентны, повторный запуск безопасен)."

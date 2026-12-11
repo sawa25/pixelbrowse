@@ -6,6 +6,7 @@ from __future__ import annotations
 # Fixed mapping — do not make ports configurable in skills or agent prompts.
 CDP_URLS: dict[str, str] = {
     "yandex": "http://localhost:9222",
+    "yandex9224": "http://localhost:9224",
     "chrome": "http://localhost:9223",
 }
 
@@ -13,6 +14,10 @@ ALIASES: dict[str, str] = {
     "yandex-browser": "yandex",
     "yandexbrowser": "yandex",
     "яндекс": "yandex",
+    "yandex-9224": "yandex9224",
+    "yandex_9224": "yandex9224",
+    "яндекс9224": "yandex9224",
+    "9224": "yandex9224",
     "google-chrome": "chrome",
     "googlechrome": "chrome",
     "хром": "chrome",
@@ -20,14 +25,14 @@ ALIASES: dict[str, str] = {
 
 
 def resolve_browser(name: str) -> str:
-    """Return canonical browser key: 'yandex' or 'chrome'."""
+    """Return canonical browser key: 'yandex', 'yandex9224', or 'chrome'."""
     key = name.lower().strip()
     key = ALIASES.get(key, key)
     if key not in CDP_URLS:
         allowed = ", ".join(sorted(CDP_URLS))
         raise ValueError(
             f"Unknown browser {name!r}. Use one of: {allowed} "
-            f"(Yandex Browser -> yandex, Google Chrome -> chrome)."
+            f"(Yandex Browser:9222 -> yandex, Yandex Browser:9224 -> yandex9224, Google Chrome:9223 -> chrome)."
         )
     return key
 
@@ -51,7 +56,7 @@ def main() -> None:
     import sys
 
     if len(sys.argv) != 2:
-        print("Usage: python3 pixelbrowse_browsers.py yandex|chrome", file=sys.stderr)
+        print("Usage: python3 pixelbrowse_browsers.py yandex|yandex9224|chrome", file=sys.stderr)
         sys.exit(1)
     print(cdp_url(sys.argv[1]))
 

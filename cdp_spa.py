@@ -32,14 +32,19 @@ import urllib.request
 
 import websocket
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pixelbrowse_browsers import CDP_URLS, cdp_url, resolve_browser
+
 # Браузер выбирается переменной окружения PIXELBROWSE_BROWSER (по умолчанию chrome → 9223,
-# поведение прежнее). Яндекс (отдельный профиль, `yandex9222`):
-#   PIXELBROWSE_BROWSER=yandex python3 cdp_spa.py --tab <substr> eval '...'
-_BROWSER_PORTS = {'chrome': 9223, 'yandex': 9222}
-_BROWSER = os.environ.get('PIXELBROWSE_BROWSER', 'chrome').strip().lower()
-if _BROWSER not in _BROWSER_PORTS:
-    raise SystemExit(f'PIXELBROWSE_BROWSER={_BROWSER!r}: допустимо {sorted(_BROWSER_PORTS)}')
-CDP = f'http://localhost:{_BROWSER_PORTS[_BROWSER]}'
+# поведение прежнее). Яндекс 9222 (`yandex9222`): PIXELBROWSE_BROWSER=yandex;
+# Яндекс 9224 (`yandex9224`): PIXELBROWSE_BROWSER=yandex9224.
+_BROWSER_PORTS = {k: int(v.rsplit(':', 1)[1]) for k, v in CDP_URLS.items()}
+_RAW_BROWSER = os.environ.get('PIXELBROWSE_BROWSER', 'chrome').strip().lower()
+try:
+    _BROWSER = resolve_browser(_RAW_BROWSER)
+except ValueError as exc:
+    raise SystemExit(f'PIXELBROWSE_BROWSER={_RAW_BROWSER!r}: {exc}') from exc
+CDP = cdp_url(_BROWSER)
 _req_id = [0]
 
 

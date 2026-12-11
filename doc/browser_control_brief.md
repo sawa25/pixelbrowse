@@ -59,15 +59,15 @@
 Два **отладочных** браузера (CDP). У каждого свой порт и **свой профиль**: они не мешают ни
 друг другу, ни основным браузерам пользователя и работают одновременно.
 
-| | Google Chrome | Яндекс Браузер |
+| | Google Chrome | Яндекс Браузер (:9222) | Яндекс Браузер (:9224, клон штатного) |
 |---|---|---|
-| Команда запуска (идемпотентна) | `chrome9223` | `yandex9222` |
-| Порт CDP | `9223` | `9222` |
-| Профиль (логины живут здесь) | `~/.config/pixelrag-chrome-cdp` | `~/.config/pixelrag-yandex-cdp` |
-| `--browser` в CDP-скриптах | `chrome` | `yandex` |
-| MCP-серверы в Cursor | `playwright`, `chrome-devtools` | `playwright-yandex`, `chrome-devtools-yandex` |
-| MCP-обёртка | `mcp-playwright-attach`, `mcp-devtools-attach` | `…-yandex` (те же имена + суффикс) |
-| Лаунчер | `$PIXELBROWSE_ROOT/start-chrome-cdp.sh` | `$PIXELBROWSE_ROOT/start-yandex-cdp.sh` |
+| Команда запуска (идемпотентна) | `chrome9223` | `yandex9222` | `yandex9224` |
+| Порт CDP | `9223` | `9222` | `9224` |
+| Профиль (логины живут здесь) | `~/.config/pixelrag-chrome-cdp` | `~/.config/pixelrag-yandex-cdp` | `~/.config/yandex9224-cdp` |
+| `--browser` в CDP-скриптах | `chrome` | `yandex` | `yandex9224` |
+| MCP-серверы в Cursor | `playwright`, `chrome-devtools` | `playwright-yandex`, `chrome-devtools-yandex` | `playwright-yandex9224`, `chrome-devtools-yandex9224` |
+| MCP-обёртка | `mcp-playwright-attach`, `mcp-devtools-attach` | `…-yandex` (те же имена + суффикс) | `…-yandex9224` |
+| Лаунчер | `$PIXELBROWSE_ROOT/start-chrome-cdp.sh` | `$PIXELBROWSE_ROOT/start-yandex-cdp.sh` | `$PIXELBROWSE_ROOT/start-yandex9224-cdp.sh` |
 
 Команды и MCP-обёртки — симлинки из `~/.local/bin` на `$PIXELBROWSE_ROOT/bin/` (ставит
 `bash $PIXELBROWSE_ROOT/install.sh`, идемпотентно). Обёртки подключают MCP к уже запущенному
@@ -136,11 +136,11 @@ Chromium (`/json/version`), затем каталог §3.
 
 ```bash
 export PIXELBROWSE_ROOT=${PIXELBROWSE_ROOT:-/home/sawa/GitHub/tools/pixelbrowse}   # глобально, не зависит от проекта
-# cdp_spa.py: CLI (eval|nav|shot|click-text|click-xy|wait|pick --tab <substr>) или импорт Conn;
-#   браузер — env PIXELBROWSE_BROWSER=chrome|yandex (по умолчанию chrome → 9223; yandex → 9222)
-# mt_navigate.py / cdp-screenshot-tab.py / cdp-set-input-file.py: --browser chrome|yandex (обязателен)
+# cdp_spa.py: CLI (eval|nav|shot|click-text|click-xy|wait|pick --tab <substr>; **команды `click <css>` НЕТ** — центр цели через eval + hit-test + click-xy; `mt_navigate click <css>` есть, но это синтетический el.click()) или импорт Conn;
+#   браузер — env PIXELBROWSE_BROWSER=chrome|yandex|yandex9224 (по умолчанию chrome → 9223; yandex → 9222; yandex9224 → 9224)
+# mt_navigate.py / cdp-screenshot-tab.py / cdp-set-input-file.py: --browser chrome|yandex|yandex9224 (обязателен)
 #   mt_navigate: --tab <substr> (screenshot|click|click-text|goto|eval|scroll|info)
-# лаунчеры: chrome9223 / yandex9222 (= $PIXELBROWSE_ROOT/start-{chrome,yandex}-cdp.sh);
+# лаунчеры: chrome9223 / yandex9222 / yandex9224 (= $PIXELBROWSE_ROOT/start-{chrome,yandex,yandex9224}-cdp.sh);
 # удалённый стенд (туннель) — MT_CDP_URL, действует для mt_navigate/cdp-screenshot-tab/cdp-set-input-file
 ```
 
@@ -202,6 +202,7 @@ export PIXELBROWSE_ROOT=${PIXELBROWSE_ROOT:-/home/sawa/GitHub/tools/pixelbrowse}
 | B8 | Скрипт «кликнул чекбокс», а попал в пункт открытого меню — **деструктивный** («Удалить выбранное») | Меню `position:fixed` имеет `offsetParent==null`, проверка «меню открыто» через `offsetParent` врёт; закрытие Escape не гарантировано | Перед КАЖДЫМ кликом по координатам — hit-test: `document.elementFromPoint(x,y)` должен быть целью/её потомком/предком, иначе отказ; открытость меню — по `getComputedStyle().display` и rect, не `offsetParent` (vca: `/tmp`-хелпер `click(guard=True)`, отчёт ui_test_amd_prod_20261203) |
 | B9 | Страница и все CDP-вызовы висят (`WebSocketTimeout`) после клика | Нативный `confirm()/alert()/prompt()` блокирует поток страницы. **Если в этот момент нет живой CDP-сессии с `Page.enable`, диалог невидим для CDP**: `Page.handleJavaScriptDialog` на свежем сокете отвечает «No dialog is showing», окна в `hyprctl` нет, а `Runtime.evaluate`/скриншот молчат (прогон uitest1 03.12.2026: «Переименовать…» в списке «Видео» = `prompt()`) | **Профилактика (по умолчанию на проде):** фоновый страж `python3 $PIXELBROWSE_ROOT/dialog_guard.py --tab HOST:PORT [--prompt-text "имя"] [--log F]` (одна долгоживущая сессия с `Page.enable`, отвечает на диалог за миллисекунды; confirm — отказ по умолчанию) запускать ДО кликов; плюс `window.confirm/prompt/alert`-подмены после каждой загрузки страницы. **Если уже повисло:** chrome-devtools MCP `handle_dialog` (**dismiss**); без MCP — `Page.reload` по сокету вкладки (снимает зависание, но теряет состояние страницы; ключ в `localStorage` остаётся), крайняя мера — `curl http://localhost:9223/json/close/<id>` + `PUT /json/new?<url>` |
 | B10 | Клик «по тексту» попал в хлебные крошки/тулбар вместо строки таблицы | Текст названия встречается в нескольких местах (J8 для «глаз», тут — DOM) | Искать `tr`/контейнер по тексту, затем дочерний `input`/кнопку внутри него; текстовый поиск без контейнера — только для уникальных подписей |
+| B11 | Узел, найденный до скролла SPA-ленты, после скролла врёт координатами (top в десятках тысяч px) или `closest()` ведёт на detached-предка | Виртуализация: список пересоздаёт узлы при прокрутке | После КАЖДОГО скролла — свежий `querySelectorAll` из `document`; не хранить ссылки на узлы между скроллами |
 
 ### C. Ввод текста и клавиши
 
@@ -245,6 +246,9 @@ export PIXELBROWSE_ROOT=${PIXELBROWSE_ROOT:-/home/sawa/GitHub/tools/pixelbrowse}
 | F4 | Вкладка есть, но недоступна через MCP | Она в другом браузере/окне, чем MCP-инстанс | `curl :9223/json` — все вкладки; работать через тот слой, где вкладка реально живёт |
 | F5 | CDP отвечает (`/json/version` OK, `[OK] CDP already active`), а окна нет; в `hyprctl clients` нет `yandex-cdp`; `curl :9222/json` пуст | Яндекс самоперезапустился в фон: в `/proc/<pid>/cmdline` его главного процесса — добавленный им самим `--no-startup-window` (~30 с после холодного старта); CDP жив, page-вкладок ноль | Не убивать (потеряются логины). Вернуть окно: `curl -X PUT http://localhost:9222/json/new` (Chromium ≥131 — только PUT; старым — GET). Теперь это делает и `yandex9222` автоматически |
 | F6 | Вкладка из `PUT /json/new` — окошко 178×880, viewport 500 px, SPA в mobile-раскладке | Hyprland кладёт новое окно тайлом рядом с остальными | `hyprctl dispatch togglefloating address:<a>` → `resizewindowpixel exact 1700 1000,address:<a>` → `movewindowpixel exact X Y,address:<a>`; потом проверить `innerWidth`. Лучше работать в существующей вкладке |
+| F7 | Вкладка на LAN-хост в `chrome-error://` (`ERR_EMPTY_RESPONSE`/`Failed to fetch`), а `curl` того же URL = 200 | Профиль Chrome держит расширение прокси (SwitchyOmega, `fixed_servers`, bypass только localhost): трафик на LAN уходит в socks, который до хоста не достаёт | Диагноз: `chrome.proxy.settings.get({})` в service-worker расширения (`/json/list` → `x-background.js`, `Runtime.evaluate` с `awaitPromise`). Обход — **временно** добавить хост в `bypassList` (сохранить исходное значение, вернуть в уборке и сверить `get`); лучше спросить владельца (настройка общая на весь браузер, расширение может её перезаписать) |
+| F8 | После `PUT /json/new?<url>` приложение «не видит» токен из `#fragment` (одноразовая ссылка входа `#otp=…`): экран «Требуется вход» | Фрагмент теряется при создании цели; токен — одноразовый, любой «проверочный» запрос curl его сжигает | `PUT /json/new?about:blank` → `Page.navigate` на полную ссылку; ссылку не трогать до входа; сгоревшую — перевыпустить (перезапуск источника) |
+| F9 | После F6 (`togglefloating` → resize → вернуть в тайл) соседние окна владельца поменялись местами/сместились | `movewindowpixel exact` для тайловых окон игнорируется, при возврате окно вставляется в дерево по-новому | Исходный `address/at/size` — в журнал и в отчёт; не обещать «вернул как было». Менее инвазивно (**проверено uitest3a 04.12.2026, AMD DEV по LAN: `innerWidth=1700`, ни одно окно не сдвинулось**): `Emulation.setDeviceMetricsOverride` (1700×1000) на вкладке; `clearDeviceMetricsOverride` из нового сокета может не сработать — override живёт на сессии CDP, надёжнее закрыть вкладку |
 
 ### G. Файлы, данные, идентификаторы
 
@@ -263,6 +267,7 @@ export PIXELBROWSE_ROOT=${PIXELBROWSE_ROOT:-/home/sawa/GitHub/tools/pixelbrowse}
 | H1 | Окно Chrome офскрин, всё «замерло» | Окно на координатах несуществующего монитора | `hyprctl clients -j` → `movewindowpixel exact X Y,address:<addr>`; перед каждым действием activate+focus (§13.19) |
 | H2 | CDP-порт не на localhost | Удалённый стенд за SSH | Туннель + `MT_CDP_URL` в `pixelbrowse_browsers.py` (§12) |
 | H3 | После клика по «Загрузить…» поверх всего висит нативное окно «Open File» (`xdg-desktop-portal-gtk`), CDP-скрины его не показывают | Клик по кнопке с `input[type=file]` открывает системный выбор файла | Файлы подавать через `DOM.setFileInputFiles`/`cdp-set-input-file.py`, кнопку не кликать; если окно открылось — `hyprctl clients -j` → `hyprctl dispatch closewindow address:<a>` |
+| H4 | `pgrep -x <имя бинарника>` не находит живой процесс (имя ≥ 16 символов, напр. `vca-uploader_0.1.4_linux_amd64`) | Поле `comm` ядра обрезано до 15 символов, `-x` сравнивает его целиком | `pgrep -f <путь>`, `ps -p <PID>` по записанному PID или `pgrep -x <первые 15 символов>`; PID при запуске писать в файл |
 
 ### I. Canvas-гриды (Google Sheets и подобные; найдены 19.11.2026)
 
@@ -428,6 +433,7 @@ const ocu=URL.createObjectURL; URL.createObjectURL=function(b){window.__dl.push(
 | Доменный кейс (Яга): deep-link, токен, дата-пикер, rich-text | `/home/sawa/GitHub/vca-platform/doc/instr/cdp_spa_case_yaga.md` |
 | «Глаза» (Jev): код, затворы, маска | `$PIXELBROWSE_ROOT/pixelbrowse_eyes.py`; общий клиент — `/home/sawa/GitHub/tools/jev-core` |
 | Доменный кейс «глаз»: кабинет MyTracker (меню, фильтры дат, медленные отчёты) | `$PIXELBROWSE_ROOT/browser_cases/mytracker_cabinet.md` |
+| Доменный кейс YouTube: история просмотров (сбор DOM-скроллом, секции дат) | `$PIXELBROWSE_ROOT/browser_cases/youtube_history.md` |
 | Обёртка Conn (pick/commit_blur/api/poll) | `$PIXELBROWSE_ROOT/cdp_spa.py` |
 | Визуальное чтение страниц | скилл pixelbrowse (pixelshot, тайлы, crop) |
 | MCP-сценарии L3 (паттерны playwright) | `/home/sawa/GitHub/vca-platform/doc/instr/mcp_scenarios/` |

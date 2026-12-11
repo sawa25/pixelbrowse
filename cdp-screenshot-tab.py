@@ -5,7 +5,7 @@ No new tabs, no focus stealing, no closing — just a silent screenshot
 of whichever tab matches the URL pattern (or the first page tab).
 
 Usage:
-    python3 cdp-screenshot-tab.py [url_substring] --browser yandex|chrome [--out DIR] [--tile-height H]
+    python3 cdp-screenshot-tab.py [url_substring] --browser yandex|yandex9224|chrome [--out DIR] [--tile-height H]
 
 Examples:
     python3 cdp-screenshot-tab.py tracker.my.com --browser yandex
@@ -23,7 +23,7 @@ import sys
 import urllib.request
 
 import websockets
-from pixelbrowse_browsers import cdp_url
+from pixelbrowse_browsers import CDP_URLS, cdp_url, resolve_browser
 
 
 async def _send(ws, msg_id_ref, method, params=None):
@@ -106,8 +106,9 @@ def main():
     ap.add_argument(
         "--browser",
         required=True,
-        choices=["yandex", "chrome"],
-        help="Browser to attach to (yandex=Yandex Browser, chrome=Google Chrome)",
+        type=resolve_browser,
+        choices=sorted(CDP_URLS),
+        help="Browser to attach to (yandex=:9222, yandex9224=:9224, chrome=:9223)",
     )
     ap.add_argument("--out", default="/tmp/cdp_screenshot", help="Output directory")
     ap.add_argument("--tile-height", type=int, default=1568, help="Tile height px")

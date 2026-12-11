@@ -1,6 +1,6 @@
 # pixelbrowse — управление браузером через CDP (глобальный инструмент)
 
-Один инструмент для всех проектов: отладочные Chrome (порт 9223) и Яндекс Браузер (порт 9222),
+Один инструмент для всех проектов: отладочные Chrome (порт 9223) и Яндекс Браузеры (порт 9222 — чистый профиль, порт 9224 — клон штатного профиля),
 в которых пользователь логинится сам, а LLM-агент управляет залогиненными вкладками —
 через MCP (playwright / chrome-devtools) или через CDP-скрипты. **Основная инструкция —
 [`doc/browser_control_brief.md`](doc/browser_control_brief.md)** (читать первой: выбор
@@ -13,30 +13,32 @@ export PIXELBROWSE_ROOT=${PIXELBROWSE_ROOT:-/home/sawa/GitHub/tools/pixelbrowse}
 
 chrome9223      # Google Chrome   :9223, профиль ~/.config/pixelrag-chrome-cdp
 yandex9222      # Яндекс Браузер  :9222, профиль ~/.config/pixelrag-yandex-cdp
-                # оба идемпотентны; основные браузеры пользователя не трогают
+yandex9224      # Яндекс Браузер  :9224, профиль ~/.config/yandex9224-cdp (клон штатного)
+                # все три идемпотентны; основные браузеры пользователя не трогают
 
 curl -s http://localhost:9223/json/version    # проверка Chrome
-curl -s http://localhost:9222/json/version    # проверка Яндекса
+curl -s http://localhost:9222/json/version    # проверка Яндекса :9222
+curl -s http://localhost:9224/json/version    # проверка Яндекса :9224
 ```
 
-В командах CDP-скриптов указывается **имя браузера, не порт**: `--browser chrome|yandex`.
+В командах CDP-скриптов указывается **имя браузера, не порт**: `--browser chrome|yandex|yandex9224`.
 Дальше — логин пользователя в открывшемся окне, после чего работает агент.
 
 ## Состав
 
 | Путь | Назначение |
 |---|---|
-| `start-chrome-cdp.sh` / `start-yandex-cdp.sh` | лаунчеры (отдельный профиль, идемпотентно; Яндекс — с замком от гонки двойного старта) |
-| `bin/chrome9223`, `bin/yandex9222` | команды-шорткаты над лаунчерами |
-| `bin/mcp-attach` | MCP-обёртка (одна реализация; режим — по имени вызова: `mcp-{playwright,devtools}-attach[-yandex]`) |
+| `start-chrome-cdp.sh` / `start-yandex-cdp.sh` / `start-yandex9224-cdp.sh` | лаунчеры (отдельный профиль, идемпотентно; Яндекс — с замком от гонки двойного старта) |
+| `bin/chrome9223`, `bin/yandex9222`, `bin/yandex9224` | команды-шорткаты над лаунчерами |
+| `bin/mcp-attach` | MCP-обёртка (одна реализация; режим — по имени вызова: `mcp-{playwright,devtools}-attach[-yandex|-yandex9224]`) |
 | `install.sh` | ставит симлинки `bin/*` в `~/.local/bin` (идемпотентно, старые файлы → `*.bak-<дата>`) |
-| `pixelbrowse_browsers.py` | имя браузера → CDP URL (`yandex`→9222, `chrome`→9223; env `MT_CDP_URL` — удалённый стенд) |
+| `pixelbrowse_browsers.py` | имя браузера → CDP URL (`yandex`→9222, `yandex9224`→9224, `chrome`→9223; env `MT_CDP_URL` — удалённый стенд) |
 | `cdp-screenshot-tab.py` | тихий скриншот уже открытой вкладки (тайлами) |
 | `mt_navigate.py` | click / click-text / eval / scroll / info на открытой вкладке |
 | `cdp-set-input-file.py` | подставить локальный файл в `<input type=file>` (без лимита 50 МБ) |
 | `dialog_guard.py` | фоновый страж нативных `alert/confirm/prompt` вкладки (страница не зависает; `--prompt-text`, журнал) — бриф B9 |
 | `cdp_events.py` | фоновый сборщик консоли (error/warn/исключения/Log) и сети (≥400, обрывы) вкладки в JSONL — замена MCP chrome-devtools |
-| `cdp_spa.py` | CDP-обёртка для SPA (trusted-клики/ввод, poll, API из контекста страницы); браузер — env `PIXELBROWSE_BROWSER=chrome\|yandex` |
+| `cdp_spa.py` | CDP-обёртка для SPA (trusted-клики/ввод, poll, API из контекста страницы); браузер — env `PIXELBROWSE_BROWSER=chrome\|yandex\|yandex9224` |
 | `pixelbrowse_eyes.py`, `bin/pixelbrowse-eyes` | **необязательный** слой «глаза» (Jev): рейтинг кандидатов по цели, поиск элемента по описанию, проверка результата; кадры маскируются по DOM (см. ниже) |
 | `tests/` | `pytest tests` — слой «глаза» на подделках; `PIXELBROWSE_LIVE=1 pytest tests/test_eyes_live.py` — живой прогон на синтетической странице в Chrome:9223 |
 | `browser_cases/` | доменные кейсы (по протоколу брифа §7): `mytracker_cabinet.md` |
@@ -78,8 +80,8 @@ pixelbrowse-eyes --browser yandex --tab tracker.my.com ground "the Export button
 ## Cursor MCP
 
 В `~/.cursor/mcp.json` зарегистрированы серверы, подключённые к отладочным браузерам:
-`playwright` / `chrome-devtools` (Chrome:9223) и `playwright-yandex` / `chrome-devtools-yandex`
-(Яндекс:9222). Обёртки сами поднимают браузер, если порт мёртв (`PIXELBROWSE_AUTOSTART=0` —
+`playwright` / `chrome-devtools` (Chrome:9223), `playwright-yandex` / `chrome-devtools-yandex`
+(Яндекс:9222) и `playwright-yandex9224` / `chrome-devtools-yandex9224` (Яндекс:9224). Обёртки сами поднимают браузер, если порт мёртв (`PIXELBROWSE_AUTOSTART=0` —
 отключить). Подробности — brief §1.3.
 
 ## Зависимости

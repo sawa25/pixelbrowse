@@ -2,7 +2,7 @@
 """Navigate and screenshot a browser tab via CDP.
 
 Usage:
-    python3 mt_navigate.py --browser yandex|chrome [--tab PATTERN] [--out DIR] <action> [args...]
+    python3 mt_navigate.py --browser yandex|yandex9224|chrome [--tab PATTERN] [--out DIR] <action> [args...]
 
 Actions:
     screenshot [--scroll-y N]
@@ -14,7 +14,7 @@ Actions:
     info
 
 Options:
-    --browser NAME  Required. yandex = Yandex Browser, chrome = Google Chrome
+    --browser NAME  Required. yandex = Yandex:9222, yandex9224 = Yandex:9224, chrome = Chrome:9223
     --tab PATTERN   URL substring to match tab (default: first page tab)
     --out DIR       Output directory for screenshots (default: /tmp/mt_nav)
 
@@ -214,7 +214,7 @@ def main():
             argv = argv[2:]
         elif argv[0] == "--cdp" and len(argv) > 1:
             print(
-                "ERROR: --cdp is deprecated. Use --browser yandex|chrome instead.",
+                "ERROR: --cdp is deprecated. Use --browser yandex|yandex9224|chrome instead.",
                 file=sys.stderr,
             )
             sys.exit(1)
@@ -222,7 +222,7 @@ def main():
             break
 
     if not browser:
-        print("ERROR: --browser yandex|chrome is required.", file=sys.stderr)
+        print("ERROR: --browser yandex|yandex9224|chrome is required.", file=sys.stderr)
         print(__doc__)
         sys.exit(1)
 

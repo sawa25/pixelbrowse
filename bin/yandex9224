@@ -1,0 +1,6 @@
+#!/bin/bash
+# Глобальный шорткат: запустить клон Яндекс Браузера с CDP на порту 9224
+# (профиль ~/.config/yandex9224-cdp; основной Яндекс, yandex9222 и Chrome:9223 не затрагиваются).
+# Идемпотентно: если CDP уже отвечает на 9224 — печатает [OK] и выходит.
+ROOT="$(dirname "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")")"
+exec bash "$ROOT/start-yandex9224-cdp.sh" "$@"
