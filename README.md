@@ -33,16 +33,29 @@ curl -s http://localhost:9224/json/version    # проверка Яндекса 
 | `bin/mcp-attach` | MCP-обёртка (одна реализация; режим — по имени вызова: `mcp-{playwright,devtools}-attach[-yandex|-yandex9224]`) |
 | `install.sh` | ставит симлинки `bin/*` в `~/.local/bin` (идемпотентно, старые файлы → `*.bak-<дата>`) |
 | `pixelbrowse_browsers.py` | имя браузера → CDP URL (`yandex`→9222, `yandex9224`→9224, `chrome`→9223; env `MT_CDP_URL` — удалённый стенд) |
-| `cdp-screenshot-tab.py` | тихий скриншот уже открытой вкладки (тайлами) |
+| `cdp-screenshot-tab.py` | скриншот открытой вкладки (тайлами; опционально `--expand-scroll` для SPA-контейнеров, `--wait-stable`, `--lazy-scroll`, `--css`, `--width`, `--stitch`) |
+| `pixelbrowse_design_qa.py`, `design_qa_collect.js`, `bin/pixelbrowse-design-qa` | рендер-аудит живого UI по WCAG 2.2 AA прямо поверх CDP-вкладки (реальный контраст, размеры таргетов, обрезка текста, реальный проход `Tab`-фокуса, reflow 320 px, waivers) |
+| `verified_loop.py` | возобновляемый JSON-контроллер `execute → verify → retry(≤N) → escalate` для идемпотентных браузерных батчей (бриф R4) |
 | `mt_navigate.py` | click / click-text / eval / scroll / info на открытой вкладке |
 | `cdp-set-input-file.py` | подставить локальный файл в `<input type=file>` (без лимита 50 МБ) |
 | `dialog_guard.py` | фоновый страж нативных `alert/confirm/prompt` вкладки (страница не зависает; `--prompt-text`, журнал) — бриф B9 |
 | `cdp_events.py` | фоновый сборщик консоли (error/warn/исключения/Log) и сети (≥400, обрывы) вкладки в JSONL — замена MCP chrome-devtools |
 | `cdp_spa.py` | CDP-обёртка для SPA (trusted-клики/ввод, poll, API из контекста страницы); браузер — env `PIXELBROWSE_BROWSER=chrome\|yandex\|yandex9224` |
 | `pixelbrowse_eyes.py`, `bin/pixelbrowse-eyes` | **необязательный** слой «глаза» (Jev): рейтинг кандидатов по цели, поиск элемента по описанию, проверка результата; кадры маскируются по DOM (см. ниже) |
-| `tests/` | `pytest tests` — слой «глаза» на подделках; `PIXELBROWSE_LIVE=1 pytest tests/test_eyes_live.py` — живой прогон на синтетической странице в Chrome:9223 |
+| `tests/` | `pytest tests` — unit-тесты (`pixelbrowse-eyes`, `design-qa`, `cdp-screenshot-tab`, `verified_loop`); `PIXELBROWSE_LIVE=1 pytest tests/test_eyes_live.py` — живой прогон в Chrome:9223 |
 | `browser_cases/` | доменные кейсы (по протоколу брифа §7): `mytracker_cabinet.md` |
 | `doc/browser_control_brief.md` | основная инструкция для агента |
+
+## Рендер-аудит живого UI (`pixelbrowse-design-qa`)
+
+Измеряет **фактически отрендеренную страницу** прямо в залогиненной вкладке по CDP (без запуска отдельного Playwright): композитный контраст текста (1.4.3), размеры интерактивных таргетов `<24×24 px` (2.5.8), доступные имена (4.1.2), реальный клавиатурный проход `Tab` для видимости и неперекрытия фокуса (2.1.1 / 2.4.7 / 2.4.11), обрезку текста и reflow на `320 px` (1.4.10). Коды выхода: `0` CLEAN, `2` FINDINGS, `4` BLOCKED (есть BLOCKER), `3` ошибка.
+
+```bash
+pixelbrowse-design-qa --browser chrome --tab 127.0.0.1:8001                  # аудит + реальный Tab-проход
+pixelbrowse-design-qa --browser chrome --tab 127.0.0.1:8001 --reflow --json  # + проверка reflow 320px
+pixelbrowse-design-qa --browser chrome --tab my-app --no-tab-pass --save-snapshot /tmp/snap.json
+pixelbrowse-design-qa --snapshot /tmp/snap.json --waivers waivers.csv        # оффлайн-аудит с исключениями
+```
 
 ## Необязательный слой «глаза» (Jev)
 

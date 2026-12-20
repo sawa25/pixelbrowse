@@ -1,0 +1,7 @@
+#!/bin/bash
+# Rendered UI / WCAG 2.2 AA audit поверх живой CDP-вкладки (или сохранённого JSON-снапшота).
+# Примеры:
+#   pixelbrowse-design-qa --browser chrome --tab 127.0.0.1:8001
+#   pixelbrowse-design-qa --browser chrome --tab 127.0.0.1:8001 --reflow --json
+ROOT="$(dirname "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")")"
+exec python3 "$ROOT/pixelbrowse_design_qa.py" "$@"

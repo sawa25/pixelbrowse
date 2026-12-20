@@ -29,7 +29,7 @@
 |---|---|---|
 | **MCP playwright** | чистый сайт без чужих сессий; **или подключение к чужому Chrome** через `--cdp-endpoint`/`--extension` (§1.2) — тогда доступны снапшоты/refs поверх живых вкладок | `browser_navigate / snapshot / click / type / fill_form / evaluate / network_requests / console_messages / tabs / file_upload / drop` |
 | **MCP chrome-devtools** | нужны тела сетевых ответов, перф-трейсы, консоль, несколько страниц; подключается к тому же Chrome (`--browser-url`) | `take_snapshot / click / fill / new_page / list_network_requests / list_console_messages / performance_*` |
-| **Shell / CDP** (pixelbrowse) | существующий Chrome с логинами/вкладками; trusted-ввод; файлы >50 МБ; фоновые вкладки | `cdp_spa.py` (Conn: eval/nav/shot/mouse_click/type_text/click_text/poll/pick/commit_blur/api), `mt_navigate.py` (`eval` ждёт promise/async), `cdp-set-input-file.py`, `cdp-screenshot-tab.py`, `dialog_guard.py` (страж нативных диалогов, B9), `cdp_events.py` (консоль/сеть вкладки в JSONL без MCP) |
+| **Shell / CDP** (pixelbrowse) | существующий Chrome с логинами/вкладками; trusted-ввод; файлы >50 МБ; фоновые вкладки; рендер-аудит UI | `cdp_spa.py` (Conn: eval/nav/shot/mouse_click/type_text/click_text/poll/pick/commit_blur/api), `mt_navigate.py` (`eval` ждёт promise/async), `cdp-set-input-file.py`, `cdp-screenshot-tab.py` (`--expand-scroll --wait-stable --stitch`), `pixelbrowse-design-qa` (WCAG 2.2 AA рендер-аудит + Tab-проход, R10), `verified_loop.py` (контроллер батча, R4), `dialog_guard.py` (B9), `cdp_events.py` (консоль/сеть в JSONL) |
 | **pixelbrowse / pixelshot** | визуальное чтение страницы (скрин → тайлы → Read) для себя и отчёта | `pixelshot <url> --output /tmp/pb --tile-height 1568 --wait-network-idle` |
 | **pixelbrowse-eyes** (необязательно) | DOM не говорит, какой пункт/элемент нужен (меню без подсказок, иконки, «та ли страница»): суждение Jev по кадру, действие — всё равно DOM. Кадры маскируются по DOM; без ключа Jev слой выключен | `pixelbrowse-eyes status / frame / state / rank / click / ground` (§3.J, R8) |
 
@@ -186,7 +186,7 @@ export PIXELBROWSE_ROOT=${PIXELBROWSE_ROOT:-/home/sawa/GitHub/tools/pixelbrowse}
 | A1 | На скрине элемент есть, в DOM нет (и наоборот) | Композитор отдаёт последний отрисованный слой, отстающий от DOM | Верить DOM; клик по координатам «со скрина» запрещён; тест: md5 двух скринов + факт изменения DOM (§13.1) |
 | A2 | Скрины побайтово одинаковы, DOM живой | Окно офскрин/окклюдировано — композитинг остановлен | Маркер-проба (R5); `GET /json/activate/<id>` + фокус окна; переместить окно на видимый монитор (§13.19) |
 | A3 | «Полуживой» кадр: половина окна от старого состояния | То же, частичная заморозка | Не гадать про shadow DOM/iframe, пока маркер-проба не пройдена (§13.19) |
-| A4 | Скрин пустой/недорисованный | Снят до завершения SPA-рендера | pixelshot `--wait-network-idle`; в CDP — poll по DOM-флагу |
+| A4 | Скрин пустой/недорисованный или обрезан внутренний скролл SPA | Снят до завершения SPA-рендера или контент внутри `overflow-y:auto/scroll` дива | `cdp-screenshot-tab.py --wait-stable --expand-scroll --stitch` (временно раскрывает SPA-контейнеры, ждёт стабилизацию DOM и `<img>`, откатывает стили); или pixelshot `--wait-network-idle` |
 
 ### B. Клики
 
@@ -329,7 +329,9 @@ s, body = c.api('https://host', '/api/entity/123',
 Декларативный план «код → цель» в шапке скрипта; итерация: deep-link `location.href` (не клики
 по таблице — позиции плавают), 6 с монтирование, действие, API-контроль; `current == target → skip`;
 один падёж — повтор итерации с переоткрытием, два подряд — стоп по объекту, дальше по плану;
-отчёт построчно в stdout с flush. Скрипт — в файл. (§13.6)
+отчёт построчно в stdout с flush. Скрипт — в файл. Для длинных/возобновляемых прогонов —
+`$PIXELBROWSE_ROOT/verified_loop.py` (JSON state-machine `execute → verify → retry(≤3) → escalate`,
+запрещает закрывать шаг без доказательства проверки). (§13.6)
 
 ### R5. Маркер-проба живости кадра
 ```python
@@ -372,6 +374,23 @@ const ocu=URL.createObjectURL; URL.createObjectURL=function(b){window.__dl.push(
 Клик «Экспорт» → читать `window.__dl` (имя, размер, MIME), файл в `~/Downloads` не появляется
 (`Browser.setDownloadBehavior` не трогаем — он глобален для профиля). Хук живёт до перезагрузки страницы.
 Пары `window.open`/`confirm` — так же: подмена + журнал (B9).
+
+### R10. Рендер-аудит живого UI (Design-QA, WCAG 2.2 AA)
+Перед приёмкой страницы/экрана — измерять **отрендеренный** DOM прямо в залогиненной вкладке:
+```bash
+pixelbrowse-design-qa --browser chrome --tab <substr> --reflow     # контраст, таргеты ≥24px, реальный Tab-фокус, 320px reflow
+pixelbrowse-design-qa --browser chrome --tab <substr> --no-tab-pass --save-snapshot /tmp/snap.json --json
+```
+Коды выхода: `0` CLEAN, `2` FINDINGS (HIGH/WARN), `4` BLOCKED (есть BLOCKER); допустимые исключения
+WCAG оформлять в CSV (`id,code,reason`) и передавать через `--waivers`. Для E2E-тестов в репо
+при флейках: `npx playwright test --repeat-each=10 --trace=on`, приоритет `getByRole()` и web-first assertions.
+
+### R11. Дисциплина долгих async-операций (Fire-and-Notify)
+Классифицировать время UI-операции **до** клика, чтобы не зависнуть до таймаута сессии:
+- **Fast (<5 с)**: клик, отправка формы, смена фильтра → ждать синхронно / короткий poll (§5).
+- **Medium (5–60 с)**: загрузка файла, построение отчёта → poll по DOM-флагу/API с явным таймаутом.
+- **Slow (1–10 мин)**: тяжёлый экспорт, генерация аудио/видео/слайдов → кликнуть, **подтвердить старт**
+  (спиннер/статус «В процессе» или `202 Accepted`), **сообщить пользователю и вернуть управление** — не поллить вхолостую.
 
 ---
 
