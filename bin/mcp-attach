@@ -24,7 +24,7 @@ SELF="${BASH_SOURCE[0]}"
 NAME="$(basename "$SELF")"                            # имя СИМЛИНКА (не реального файла)
 ROOT="$(dirname "$(dirname "$(readlink -f "$SELF")")")"
 
-NODE_DIR="${NODE_DIR:-/home/sawa/.nvm/versions/node/v20.19.5}"
+NODE_DIR="${NODE_DIR:-/home/aspek/.nvm/versions/node/v20.20.2}"
 
 case "$NAME" in
     mcp-playwright-attach*) KIND=playwright ;;

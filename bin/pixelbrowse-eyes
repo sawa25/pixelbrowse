@@ -1,6 +1,6 @@
 #!/bin/bash
 # Необязательный слой «глаза» (Jev) поверх CDP: status | frame | state | rank | click | ground.
-# Требует пакет jev-core (/home/sawa/GitHub/tools/jev-core/install.sh) и валидный ключ Jev;
+# Требует пакет jev-core (/home/aspek/GitHub/tools/jev-core/install.sh) и валидный ключ Jev;
 # без них команда сообщает «глаза выключены» (код 3), остальной pixelbrowse не затронут.
 ROOT="$(dirname "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")")"
 exec python3 "$ROOT/pixelbrowse_eyes.py" "$@"
